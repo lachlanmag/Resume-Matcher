@@ -7,12 +7,14 @@ import type {
 } from '@/components/dashboard/resume-component';
 import { getSortedSections } from '@/lib/utils/section-helpers';
 import { formatDateRange } from '@/lib/utils';
+import { labeledSkillRows } from '@/lib/utils/skill-groups';
 import { DescriptionList } from './description-list';
 import { EarlierExperience, splitCondensed } from './earlier-experience';
 import { RESUME_SECTION, RESUME_SECTION_TITLE, resumeItem } from './page-break-attrs';
 import { getExperienceRoleTitles, getExperienceYearsLine } from '@/lib/utils/work-experience';
 import baseStyles from './styles/_base.module.css';
 import styles from './styles/latex.module.css';
+import { customSectionHasContent } from './dynamic-resume-section';
 
 interface ResumeLatexProps {
   earlierExperienceLabel?: string;
@@ -359,9 +361,10 @@ const AdditionalSection: React.FC<{
     certifications: labels?.certifications ?? 'Certifications:',
     awards: labels?.awards ?? 'Awards:',
   };
+  const skillRows = labeledSkillRows(technicalSkills, mergedLabels.technicalSkills);
 
   const hasContent =
-    technicalSkills.length > 0 ||
+    skillRows.length > 0 ||
     languages.length > 0 ||
     certificationsTraining.length > 0 ||
     awards.length > 0;
@@ -381,7 +384,9 @@ const AdditionalSection: React.FC<{
         {displayName}
       </h3>
       <div className={`${baseStyles['resume-stack']} ${baseStyles['resume-text-sm']}`}>
-        {line(mergedLabels.technicalSkills, technicalSkills)}
+        {skillRows.map((row, index) => (
+          <React.Fragment key={index}>{line(row.label, row.items)}</React.Fragment>
+        ))}
         {line(mergedLabels.languages, languages)}
         {line(mergedLabels.certifications, certificationsTraining)}
         {line(mergedLabels.awards, awards)}
@@ -401,20 +406,7 @@ const DynamicResumeSectionLatex: React.FC<{
   const customSection = resumeData.customSections?.[sectionMeta.key];
   if (!customSection) return null;
 
-  const hasContent = (() => {
-    switch (sectionMeta.sectionType) {
-      case 'text':
-        return Boolean(customSection.text?.trim());
-      case 'itemList':
-        return Boolean(customSection.items?.length);
-      case 'stringList':
-        return Boolean(customSection.strings?.length);
-      default:
-        return false;
-    }
-  })();
-
-  if (!hasContent) return null;
+  if (!customSectionHasContent(sectionMeta.sectionType, customSection)) return null;
 
   return (
     <div {...RESUME_SECTION} className={baseStyles['resume-section']}>

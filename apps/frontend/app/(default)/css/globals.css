@@ -170,7 +170,13 @@
   break-inside: auto;
 }
 
-[data-resume-item='split'] :not(ul, ol, li) {
+/* Only the header rows (before the list) avoid a break after them. Bullet
+   contents, wrappers holding the list, and rows after it must not: Chromium
+   carries break-after from a last child up to its parent, so "avoid" would
+   escape the entry and chain long entries into one unbreakable block, pushing
+   a whole section to the next page. */
+[data-resume-item='split']
+  :not(ul, ol, li, li *, :has(ul, ol), :is(ul, ol) ~ *, :is(ul, ol) ~ * *) {
   break-after: avoid;
 }
 
@@ -222,4 +228,14 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* Toasts (components/ui/toaster.tsx). Sonner's runtime stylesheet is unlayered,
+   so it beats Tailwind utilities, and it gives a focused toast a blurred shadow.
+   This keeps the hard toast shadow and adds the Swiss focus ring instead; the
+   extra attribute out-ranks sonner's selector wherever its stylesheet lands. */
+[data-sonner-toaster] [data-sonner-toast]:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-sw-default);
 }

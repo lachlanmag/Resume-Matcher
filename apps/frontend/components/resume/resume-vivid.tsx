@@ -11,12 +11,14 @@ import type {
 } from '@/components/dashboard/resume-component';
 import { getSortedSections, getSectionMeta } from '@/lib/utils/section-helpers';
 import { formatDateRange } from '@/lib/utils';
+import { groupSkills, isPlainSkillList } from '@/lib/utils/skill-groups';
 import { DescriptionList } from './description-list';
 import { EarlierExperience, splitCondensed } from './earlier-experience';
 import { RESUME_SECTION, RESUME_SECTION_TITLE, resumeItem } from './page-break-attrs';
 import { getExperienceRoleTitles, getExperienceYearsLine } from '@/lib/utils/work-experience';
 import baseStyles from './styles/_base.module.css';
 import styles from './styles/vivid.module.css';
+import { customSectionHasContent } from './dynamic-resume-section';
 
 interface ResumeVividProps {
   earlierExperienceLabel?: string;
@@ -266,7 +268,8 @@ export const ResumeVivid: React.FC<ResumeVividProps> = ({
 }) => {
   const { personalInfo, summary, workExperience, education, personalProjects, additional } = data;
 
-  const technicalSkills = cleanItems(additional?.technicalSkills);
+  // "Label: a, b" lines and "---" breaks lay the skills out in rows (see groupSkills).
+  const skillRows = groupSkills(additional?.technicalSkills ?? []);
   const languages = cleanItems(additional?.languages);
   const certificationsTraining = cleanItems(additional?.certificationsTraining);
   const awards = cleanItems(additional?.awards);
@@ -359,12 +362,23 @@ export const ResumeVivid: React.FC<ResumeVividProps> = ({
 
         {/* Sidebar Column - Right */}
         <div className={styles.sidebarColumn}>
-          {isSectionVisible('additional') && technicalSkills.length > 0 && (
+          {isSectionVisible('additional') && skillRows.length > 0 && (
             <div {...RESUME_SECTION} className={baseStyles['resume-section']}>
               <h3 {...RESUME_SECTION_TITLE} className={styles.sectionTitleSm}>
                 {headingFallbacks.skills}
               </h3>
-              <p className={baseStyles['resume-text-xs']}>{technicalSkills.join(' • ')}</p>
+              {isPlainSkillList(skillRows) ? (
+                <p className={baseStyles['resume-text-xs']}>{skillRows[0].items.join(' • ')}</p>
+              ) : (
+                <div className="flex flex-col gap-1.5">
+                  {skillRows.map((row, index) => (
+                    <p key={index} {...resumeItem()} className={baseStyles['resume-text-xs']}>
+                      {row.label && <span className="font-bold">{row.label}: </span>}
+                      {row.items.join(' • ')}
+                    </p>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -474,20 +488,7 @@ export const DynamicResumeSectionVivid: React.FC<{
   const customSection = resumeData.customSections?.[sectionMeta.key];
   if (!customSection) return null;
 
-  const hasContent = (() => {
-    switch (sectionMeta.sectionType) {
-      case 'text':
-        return Boolean(customSection.text?.trim());
-      case 'itemList':
-        return Boolean(customSection.items?.length);
-      case 'stringList':
-        return Boolean(customSection.strings?.length);
-      default:
-        return false;
-    }
-  })();
-
-  if (!hasContent) return null;
+  if (!customSectionHasContent(sectionMeta.sectionType, customSection)) return null;
 
   return (
     <div {...RESUME_SECTION} className={baseStyles['resume-section']}>

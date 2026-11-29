@@ -212,6 +212,10 @@ export interface ImproveResumeConfirmRequest {
   }>;
   tailor_length_settings?: TailorLengthSettings;
   replace_resume_id?: string | null;
+  /** Keywords the user forced into this preview (stored; they lead interview prep). */
+  forced_keywords?: string[];
+  /** Confirmed keywords to add to the master resume's skills. */
+  master_skills_to_add?: string[];
 }
 
 export interface ImproveResumeOptions {
@@ -221,6 +225,8 @@ export interface ImproveResumeOptions {
   maxBulletsPerEntry?: number;
   pageFit?: PageFitSettings;
   maxPages?: number;
+  /** Id to follow the live stages with subscribeToProgress. */
+  progressId?: string;
 }
 
 function normalizeResumeId(resumeId: string): string {
@@ -300,6 +306,7 @@ function buildImprovePayload(
     prompt_id: options?.promptId ?? null,
     tailor_length_settings: options?.tailorLengthSettings ?? null,
     replace_resume_id: options?.replaceResumeId ?? null,
+    ...(options?.progressId ? { progress_id: options.progressId } : {}),
     ...(options?.maxBulletsPerEntry !== undefined
       ? { max_bullets_per_entry: options.maxBulletsPerEntry }
       : {}),
@@ -327,6 +334,30 @@ export async function previewImproveResume(
   const opts: ImproveResumeOptions | undefined =
     typeof options === 'string' ? { promptId: options } : options;
   return postImprove('/resumes/improve/preview', buildImprovePayload(resumeId, jobId, opts));
+}
+
+/** A job keyword to work into a preview; `attested` = the user confirmed "I have this". */
+export interface ForcedKeywordInput {
+  keyword: string;
+  attested: boolean;
+}
+
+/**
+ * Works chosen job keywords into a preview. The result is a new preview (new
+ * preview_id) to review and confirm; nothing is saved yet.
+ */
+export async function applyKeywords(payload: {
+  resume_id: string;
+  job_id: string;
+  preview_id: string;
+  improved_data: ResumeData;
+  keywords: ForcedKeywordInput[];
+  prompt_id?: string;
+}): Promise<ImprovedResult> {
+  return postImprove(
+    '/resumes/improve/apply-keywords',
+    payload as unknown as Record<string, unknown>
+  );
 }
 
 /** Confirms and saves a tailored resume */
@@ -669,10 +700,19 @@ export async function recalculateAtsScore(resumeId: string): Promise<ATSScoreRec
   return res.json();
 }
 
+/** The job description used to tailor a resume */
+export interface ResumeJobDescription {
+  job_id: string;
+  content: string;
+  /** Terms the ATS score's keyword match counts; null when the job has no valid saved keywords. */
+  keywords: string[] | null;
+  company: string | null;
+  /** Keywords the user forced in; JD Match highlights them apart. */
+  forced_keywords?: string[];
+}
+
 /** Fetches the job description used to tailor a resume */
-export async function fetchJobDescription(
-  resumeId: string
-): Promise<{ job_id: string; content: string }> {
+export async function fetchJobDescription(resumeId: string): Promise<ResumeJobDescription> {
   const res = await apiFetch(`/resumes/${encodeURIComponent(resumeId)}/job-description`);
   if (!res.ok) {
     const text = await res.text().catch(() => '');

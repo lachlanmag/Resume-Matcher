@@ -43,7 +43,7 @@ curl -s http://localhost:3000/api/v1/health
 
 `{"status":"healthy"}` means it is up: read **Agent mode** below, then go on. Otherwise ask the user which install they want (if their request already says, that is the answer), and recommend local when `uv` and Node are installed:
 
-- **Local** needs Python 3.13+, [uv](https://docs.astral.sh/uv/) and Node.js 24+ (`uv --version`, `node --version`). Install once, then start the backend, wait for it, and start the frontend. Both are long-running: start them in the background so they keep running after you finish (never in the foreground, which blocks you).
+- **Local** needs Python 3.14+, [uv](https://docs.astral.sh/uv/) and Node.js 26.13.1, pinned in `.nvmrc` (`uv --version`, `node --version`). Install once, then start the backend, wait for it, and start the frontend. Both are long-running: start them in the background so they keep running after you finish (never in the foreground, which blocks you).
 
   ```bash
   # From the repository root
@@ -119,10 +119,31 @@ Job descriptions come pasted in chat, or as `.md`/`.txt` files in `jobs/` (ignor
    | `over_page_limit` | Tighten the summary and bullets; do not drop roles |
    | `multi_column`, `low_order_fidelity` | Suggest a single-column template such as `swiss-single` |
    | `garbled_glyphs`, `fields_missing` | Check unusual characters and empty fields |
+   | `no_job_keywords` | The job was added without keywords, so there is no score: extract them, call `set_job_keywords`, then `verify_resume` |
+   | `weak_writing` | A line has an em dash or a weak opener: `writing.findings` gives each path. Fix it in the writing rounds below |
    | `render_failed` | The web app is not running at the URL in `render_error`: start it |
 
    Edit with `update_resume resume_id=<id> resume_data:=@…` (it replaces the whole resume, so start from `get_resume`), then `recalculate_ats_score resume_id=<id>`.
-6. **Batch from `jobs/`:** after each job, move its file to `jobs/done/` so a rerun skips it.
+6. **Run two writing rounds.** The app's own tailoring critiques and rewrites once; you have no API cost, so do it twice. Each round:
+   1. Critique the summary and every bullet against the writing rubric below, together with the `writing.findings` that `verify_resume` returned.
+   2. Rewrite only the lines that break the rubric. Every number, name, tool and skill of the original line stays; add none. A line with no number gets its outcome or scope from what the line already says; if a real number would help, ask the user instead of guessing.
+   3. `update_resume`, then `verify_resume`. `writing.score` should rise and `weak_writing` should clear.
+7. **Batch from `jobs/`:** after each job, move its file to `jobs/done/` so a rerun skips it.
+
+### Writing rubric
+
+The app's critique prompt uses this exact text (a test keeps the two in sync).
+
+<!-- writing-rubric:start -->
+- Start every bullet with a strong action verb in the past tense (present tense for a current role). Never open with "Responsible for", "Helped with", "Assisted in", "Involved in", "Participated in", "Worked on" or "Tasked with".
+- Shape each bullet as Challenge, Action, Result: the situation, what the candidate did, and what changed because of it.
+- State the result. Keep every number in the source exactly. Never invent a number, percentage, amount, count or time saved, and never add size words ("significantly", "dramatically", "greatly") the source does not use.
+- When the source has no number, state the result through scope and outcome the source already gives: who used the work, what it replaced, what it made possible, how often it ran.
+- Keep every fact: each number, name, product, tool, skill and outcome in the original stays in the rewrite. Add none.
+- One idea per bullet, at most about 35 words. No first-person pronouns ("I", "my").
+- No em dashes ("—") or double hyphens ("--"). Use a comma, a semicolon or a new sentence.
+- Avoid stock phrases such as "spearheaded", "leveraged", "orchestrated", "utilized", "synergy", "cutting-edge" and "results-driven".
+<!-- writing-rubric:end -->
 
 ### Tailoring rules
 
@@ -153,7 +174,7 @@ Requests the user may ask you for:
 
 | Request | Tools |
 |---|---|
-| Cover letter | `get_resume_job resume_id=<id>`, write it (100 to 150 words in 3 or 4 short paragraphs, using only facts from the resume), `set_cover_letter resume_id=<id> content=@…` |
+| Cover letter | `get_resume_job resume_id=<id>`, write it like the app's default: under one page, 200 to 300 words in 3 or 4 paragraphs (a hook tied to one detail of the job, two or three matching examples from the resume, why this company using what the job description says, a specific close). Greet a named person only if the job names one, else "Dear Hiring Manager"; use only facts from the resume and the job description, `set_cover_letter resume_id=<id> content=@…` |
 | Outreach message | Same, 70 to 100 words, opening with something specific from the job, then `set_outreach_message` |
 | Enhance a resume | Ask the user about missing results, numbers and tools; then `get_resume`, edit, `update_resume`. Add only what they told you |
 | Rewrite parts | Show the user the changes first, then `update_resume` |
@@ -162,6 +183,7 @@ Requests the user may ask you for:
 | Apply feedback answers | `get_resume_feedback` for the report and `feedback.answers`, `get_resume`, revise by `apply_rules` (new facts only from the answers), show the user the changes, then `apply_resume_feedback resume_id=<id> resume_data:=@…` |
 | Fit to the length settings | `get_resume` (the tailored resume), `get_resume_job` (its job and `source_resume_id`), `get_resume` on the source: pick each job's most relevant bullets from the source within the length, then `update_resume` and `verify_resume` |
 | Re-tailor | Tailor again from `source_resume_id` (from `get_resume_job`) by the steps above, with `tailor_and_verify` plus `"replace_resume_id": "<id>"` and the prompt's `tailor_length_settings`. It rewrites that resume in place: same link and tracker card |
+| Improve writing | Run the two writing rounds from step 6 on that resume, with no job: `get_resume`, critique, rewrite, `update_resume`, `verify_resume` |
 | PDF file | `export_resume_pdf resume_id=<id>` writes `data/exports/<id>-<template>.pdf` (pass `output_path` for elsewhere), or use **Download** in the editor |
 | Tracker | `list_applications`, `update_application` |
 

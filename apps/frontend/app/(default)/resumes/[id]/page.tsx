@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input';
 import { PageFrame } from '@/components/ui/page-frame';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatusIndicator } from '@/components/ui/status-indicator';
+import { toast } from '@/components/ui/toaster';
 import { DefaultBadge } from '@/components/common/default-badge';
 import Resume, { type ResumeData } from '@/components/dashboard/resume-component';
 import { PaginatedPreview } from '@/components/preview';
@@ -75,12 +76,6 @@ export default function ResumeViewerPage() {
   const [showSetDefaultSuccessDialog, setShowSetDefaultSuccessDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [showDeleteSuccessDialog, setShowDeleteSuccessDialog] = useState(false);
-  const [showDownloadSuccessDialog, setShowDownloadSuccessDialog] = useState(false);
-  const [downloadNotice, setDownloadNotice] = useState<{
-    title: string;
-    description: string;
-    variant: 'warning' | 'danger';
-  } | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState<string | null>(null);
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -132,7 +127,6 @@ export default function ResumeViewerPage() {
     setDeleteError(null);
     setShowDeleteDialog(false);
     setShowDeleteSuccessDialog(false);
-    setShowDownloadSuccessDialog(false);
     setShowSetDefaultSuccessDialog(false);
     setIsSettingDefault(false);
     setSetDefaultError(null);
@@ -189,7 +183,7 @@ export default function ResumeViewerPage() {
       }
     };
 
-    loadResume();
+    void loadResume();
   }, [resumeId, beginResumeLoad, isCurrentResumeLoad]);
 
   // Agent mode: show what the user's coding agent saves (e.g. after Enhance)
@@ -342,7 +336,7 @@ export default function ResumeViewerPage() {
 
   const handleTitleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
-      handleTitleSave();
+      void handleTitleSave();
     } else if (e.key === 'Escape') {
       setIsEditingTitle(false);
     }
@@ -387,13 +381,14 @@ export default function ResumeViewerPage() {
       const filename = sanitizeFilename(resumeTitle, resumeId, 'resume');
       downloadBlobAsFile(blob, filename);
       if (!isCurrentDownload(token)) return;
-      setShowDownloadSuccessDialog(true);
+      toast.success(t('builder.alerts.downloadSuccess'));
       if (atsFailures.length > 0) {
-        setDownloadNotice({
-          title: t('builder.leftPanel.atsCheck'),
+        // An ATS reads nothing / only garbage on a high-severity failure.
+        const notify = atsFailures.some((check) => check.severity === 'high')
+          ? toast.error
+          : toast.warning;
+        notify(t('builder.leftPanel.atsCheck'), {
           description: atsFailures.map((check) => describeAtsCheck(check, t)).join(' '),
-          // An ATS reads nothing / only garbage on a high-severity failure.
-          variant: atsFailures.some((check) => check.severity === 'high') ? 'danger' : 'warning',
         });
       }
     } catch (err) {
@@ -439,14 +434,6 @@ export default function ResumeViewerPage() {
   const handleDeleteSuccessConfirm = () => {
     setShowDeleteSuccessDialog(false);
     router.push('/dashboard');
-  };
-
-  const handleDownloadSuccessConfirm = () => {
-    setShowDownloadSuccessDialog(false);
-  };
-
-  const handleDownloadNoticeConfirm = () => {
-    setDownloadNotice(null);
   };
 
   // Delete-related dialogs, shared by the failed-processing error branch and the
@@ -753,35 +740,12 @@ export default function ResumeViewerPage() {
         showCancelButton={false}
       />
 
-      <ConfirmDialog
-        open={showDownloadSuccessDialog}
-        onOpenChange={setShowDownloadSuccessDialog}
-        title={t('common.success')}
-        description={t('builder.alerts.downloadSuccess')}
-        confirmLabel={t('common.ok')}
-        onConfirm={handleDownloadSuccessConfirm}
-        variant="success"
-        showCancelButton={false}
-      />
-
       {/* Enrichment Modal - Only for master resume */}
       {isMasterResume && agentMode && (
         <AgentPromptDialog
           task={showEnrichmentModal ? 'enhance' : null}
           resumeId={resumeId}
           onClose={() => setShowEnrichmentModal(false)}
-        />
-      )}
-      {downloadNotice && (
-        <ConfirmDialog
-          open={!!downloadNotice}
-          onOpenChange={() => setDownloadNotice(null)}
-          title={downloadNotice.title}
-          description={downloadNotice.description}
-          confirmLabel={t('common.ok')}
-          onConfirm={handleDownloadNoticeConfirm}
-          variant={downloadNotice.variant}
-          showCancelButton={false}
         />
       )}
 

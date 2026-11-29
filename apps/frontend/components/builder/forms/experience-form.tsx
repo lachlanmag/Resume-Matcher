@@ -1,33 +1,17 @@
 'use client';
 
 import React, { useId } from 'react';
-import dynamic from 'next/dynamic';
 import { Input } from '@/components/ui/input';
 import { Label, labelClass } from '@/components/ui/label';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 
-const RichTextEditor = dynamic(
-  () => import('@/components/ui/rich-text-editor').then((m) => m.RichTextEditor),
-  {
-    ssr: false,
-    loading: () => (
-      <div className="min-h-[100px] border border-ink bg-transparent" aria-busy="true" />
-    ),
-  }
-);
 import { Experience, ExperienceRole } from '@/components/dashboard/resume-component';
-import { TextAlignLeft, Copy, ListBullets, Plus, Trash } from '@phosphor-icons/react';
+import { Copy, Plus, Trash } from '@phosphor-icons/react';
 import { useTranslations } from '@/lib/i18n';
-import {
-  alignDescriptionStyles,
-  fromDescriptionRows,
-  toDescriptionRows,
-  toggleDescriptionStyle,
-  type DescriptionRow,
-} from '@/lib/utils/description-styles';
 import { SortableItemList } from '../sortable-item-list';
+import { DescriptionPointsEditor, type DescriptionPatch } from './description-points-editor';
 import { duplicateById } from '@/lib/utils/reorder-items';
 
 interface ExperienceFormProps {
@@ -100,44 +84,8 @@ export const ExperienceForm: React.FC<ExperienceFormProps> = ({ data, onChange }
     });
   };
 
-  const handleDescriptionChange = (jobId: number, index: number, value: string) => {
-    updateJob(jobId, (job) => {
-      const newDesc = [...(job.description || [])];
-      newDesc[index] = value;
-      return { ...job, description: newDesc };
-    });
-  };
-
-  const handleAddDescription = (jobId: number) => {
-    updateJob(jobId, (job) => ({
-      ...job,
-      description: [...(job.description || []), ''],
-      descriptionStyles: [
-        ...alignDescriptionStyles(job.description, job.descriptionStyles),
-        'bullet',
-      ],
-    }));
-  };
-
-  const handleToggleDescriptionStyle = (jobId: number, index: number) => {
-    updateJob(jobId, (job) => ({
-      ...job,
-      descriptionStyles: toggleDescriptionStyle(job.description, job.descriptionStyles, index),
-    }));
-  };
-
-  const handleReorderDescriptions = (jobId: number, rows: DescriptionRow[]) => {
-    updateJob(jobId, (job) => ({ ...job, ...fromDescriptionRows(rows) }));
-  };
-
-  const handleRemoveDescription = (jobId: number, index: number) => {
-    updateJob(jobId, (job) => {
-      const newDesc = [...(job.description || [])];
-      newDesc.splice(index, 1);
-      const newStyles = alignDescriptionStyles(job.description, job.descriptionStyles);
-      newStyles.splice(index, 1);
-      return { ...job, description: newDesc, descriptionStyles: newStyles };
-    });
+  const handleDescriptionPatch = (jobId: number, patch: DescriptionPatch) => {
+    updateJob(jobId, (job) => ({ ...job, ...patch }));
   };
 
   return (
@@ -282,68 +230,13 @@ export const ExperienceForm: React.FC<ExperienceFormProps> = ({ data, onChange }
                   description={t('builder.forms.experience.condense.description')}
                 />
 
-                <div className="space-y-3">
-                  <div className="flex justify-between items-center">
-                    <span className={labelClass}>
-                      {t('builder.genericItemForm.fields.descriptionPoints')}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => handleAddDescription(item.id)}
-                      className="h-6 text-xs text-primary hover:text-primary-hover hover:bg-info-tint"
-                    >
-                      <Plus aria-hidden="true" />
-                      {t('builder.genericItemForm.actions.addPoint')}
-                    </Button>
-                  </div>
-                  {item.description?.length ? (
-                    <SortableItemList
-                      id={`experience-${item.id}-points`}
-                      items={toDescriptionRows(item.description, item.descriptionStyles)}
-                      onReorder={(rows) => handleReorderDescriptions(item.id, rows)}
-                      className="space-y-3"
-                      handleLabel={t('builder.genericItemForm.actions.reorderPoint')}
-                    >
-                      {({ text: desc, style }, idx) => (
-                        <div className="flex gap-3">
-                          <div className="flex-1">
-                            <RichTextEditor
-                              value={desc}
-                              onChange={(html) => handleDescriptionChange(item.id, idx, html)}
-                              placeholder={t('builder.forms.experience.placeholders.description')}
-                              minHeight="60px"
-                            />
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => handleToggleDescriptionStyle(item.id, idx)}
-                            className="text-steel hover:text-primary self-end"
-                            aria-label={t('builder.genericItemForm.actions.togglePointStyle')}
-                            title={t('builder.genericItemForm.actions.togglePointStyle')}
-                          >
-                            {style === 'plain' ? (
-                              <TextAlignLeft aria-hidden="true" />
-                            ) : (
-                              <ListBullets aria-hidden="true" />
-                            )}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => handleRemoveDescription(item.id, idx)}
-                            className="text-steel hover:text-destructive self-end"
-                            aria-label={t('a11y.removeDescription')}
-                            title={t('a11y.removeDescription')}
-                          >
-                            <Trash aria-hidden="true" />
-                          </Button>
-                        </div>
-                      )}
-                    </SortableItemList>
-                  ) : null}
-                </div>
+                <DescriptionPointsEditor
+                  id={`experience-${item.id}-points`}
+                  description={item.description}
+                  descriptionStyles={item.descriptionStyles}
+                  placeholder={t('builder.forms.experience.placeholders.description')}
+                  onChange={(patch) => handleDescriptionPatch(item.id, patch)}
+                />
               </div>
             );
           }}

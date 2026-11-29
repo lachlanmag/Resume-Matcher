@@ -1,29 +1,58 @@
 'use client';
 
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 import { type ResumeData } from '@/components/dashboard/resume-component';
 import { getExperienceRoleTitles } from '@/lib/utils/work-experience';
-import { segmentTextByKeywords } from '@/lib/utils/keyword-matcher';
+import { segmentTextByKeywords, type KeywordList } from '@/lib/utils/keyword-matcher';
+import { isSkillRowBreak } from '@/lib/utils/skill-groups';
 import { useTranslations } from '@/lib/i18n';
 import { cn } from '@/lib/utils';
 
 interface HighlightedResumeViewProps {
   resumeData: ResumeData;
-  keywords: Set<string>;
+  keywords: KeywordList;
+  /** Keywords the user forced in; highlighted in blue instead of yellow. */
+  forcedKeywords?: string[];
 }
+
+/** Lowercased forced keywords, read by every highlighted span. */
+const ForcedKeywords = createContext<ReadonlySet<string>>(new Set());
 
 /**
  * Display resume content with matching keywords highlighted.
  * Shows all resume sections with visual highlighting of JD matches.
  */
-export function HighlightedResumeView({ resumeData, keywords }: HighlightedResumeViewProps) {
+export function HighlightedResumeView({
+  resumeData,
+  keywords,
+  forcedKeywords,
+}: HighlightedResumeViewProps) {
+  const forced = useMemo(
+    () => new Set((forcedKeywords ?? []).map((k) => k.trim().toLowerCase())),
+    [forcedKeywords]
+  );
+  return (
+    <ForcedKeywords.Provider value={forced}>
+      <HighlightedResume resumeData={resumeData} keywords={keywords} />
+    </ForcedKeywords.Provider>
+  );
+}
+
+function HighlightedResume({
+  resumeData,
+  keywords,
+}: {
+  resumeData: ResumeData;
+  keywords: KeywordList;
+}) {
   const { t } = useTranslations();
 
   // Drop blank/whitespace-only entries so empty lines (e.g. from editing in the
   // builder) never render in the preview (issue #763).
   const visibleTechnicalSkills =
     resumeData.additional?.technicalSkills?.filter(
-      (item): item is string => typeof item === 'string' && item.trim() !== ''
+      (item): item is string =>
+        typeof item === 'string' && item.trim() !== '' && !isSkillRowBreak(item)
     ) ?? [];
   const visibleLanguages =
     resumeData.additional?.languages?.filter(
@@ -33,6 +62,14 @@ export function HighlightedResumeView({ resumeData, keywords }: HighlightedResum
     resumeData.additional?.certificationsTraining?.filter(
       (item): item is string => typeof item === 'string' && item.trim() !== ''
     ) ?? [];
+  const visibleAwards =
+    resumeData.additional?.awards?.filter(
+      (item): item is string => typeof item === 'string' && item.trim() !== ''
+    ) ?? [];
+  // Custom sections count toward the match too, so they are shown with their names.
+  const customSections = Object.entries(resumeData.customSections ?? {});
+  const sectionName = (key: string) =>
+    resumeData.sectionMeta?.find((meta) => meta.key === key)?.displayName || key;
 
   return (
     <div className="h-full flex flex-col">
@@ -114,6 +151,11 @@ export function HighlightedResumeView({ resumeData, keywords }: HighlightedResum
                   </div>
                 )}
                 {edu.years && <div className="text-xs text-steel tabular-nums">{edu.years}</div>}
+                {edu.description && (
+                  <div className="text-sm text-ink-soft">
+                    <HighlightedText text={edu.description} keywords={keywords} />
+                  </div>
+                )}
               </div>
             ))}
           </Section>
@@ -202,8 +244,87 @@ export function HighlightedResumeView({ resumeData, keywords }: HighlightedResum
                 </ul>
               </div>
             )}
+
+            {visibleAwards.length > 0 && (
+              <div className="mb-3">
+                <div className="text-xs font-mono uppercase text-steel mb-1">
+                  {t('resume.sections.awards')}
+                </div>
+                <ul className="list-disc list-inside space-y-1 text-sm">
+                  {visibleAwards.map((award, i) => (
+                    <li key={i} className="text-ink-soft">
+                      <HighlightedText text={award} keywords={keywords} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </Section>
         )}
+
+        {/* Custom sections */}
+        {customSections.map(([key, section]) => (
+          <Section key={key} title={sectionName(key)}>
+            {section.sectionType === 'itemList' &&
+              (section.items ?? []).map((item) => {
+                const description: unknown = item.description;
+                const lines = Array.isArray(description)
+                  ? description.filter((line): line is string => typeof line === 'string')
+                  : typeof description === 'string' && description
+                    ? [description]
+                    : [];
+                return (
+                  <div key={item.id} className="mb-4 last:mb-0">
+                    <div className="font-semibold text-ink-soft">
+                      <HighlightedText text={item.title || ''} keywords={keywords} />
+                    </div>
+                    {item.subtitle && (
+                      <div className="text-sm text-ink-soft">
+                        <HighlightedText text={item.subtitle} keywords={keywords} />
+                      </div>
+                    )}
+                    {item.years && (
+                      <div className="text-xs text-steel mb-1 tabular-nums">{item.years}</div>
+                    )}
+                    {lines.length > 0 && (
+                      <ul className="space-y-1 text-sm">
+                        {lines.map((line, i) => {
+                          const showMarker = item.descriptionStyles?.[i] !== 'plain';
+                          return (
+                            <li key={i} className={cn('flex text-ink-soft', showMarker && 'ml-4')}>
+                              {showMarker && (
+                                <span
+                                  aria-hidden="true"
+                                  className="mr-2 mt-2 size-1 shrink-0 bg-ink"
+                                />
+                              )}
+                              <span>
+                                <HighlightedText text={line} keywords={keywords} />
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                );
+              })}
+            {section.sectionType === 'text' && section.text && (
+              <p className="text-sm text-ink-soft">
+                <HighlightedText text={section.text} keywords={keywords} />
+              </p>
+            )}
+            {section.sectionType === 'stringList' && (
+              <div className="flex flex-wrap gap-1">
+                {(section.strings ?? [])
+                  .filter((entry) => typeof entry === 'string' && entry.trim() !== '')
+                  .map((entry, i) => (
+                    <SkillTag key={i} text={entry} keywords={keywords} />
+                  ))}
+              </div>
+            )}
+          </Section>
+        ))}
       </div>
     </div>
   );
@@ -226,14 +347,22 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /**
  * Component to render text with highlighted keywords.
  */
-function HighlightedText({ text, keywords }: { text: string; keywords: Set<string> }) {
+function HighlightedText({ text, keywords }: { text: string; keywords: KeywordList }) {
   const segments = useMemo(() => segmentTextByKeywords(text, keywords), [text, keywords]);
+  const forced = useContext(ForcedKeywords);
 
   return (
     <span>
       {segments.map((segment, i) =>
         segment.isMatch ? (
-          <mark key={i} className="bg-highlight text-ink px-1">
+          <mark
+            key={i}
+            className={
+              forced.has(segment.text.toLowerCase())
+                ? 'bg-primary text-white px-1'
+                : 'bg-highlight text-ink px-1'
+            }
+          >
             {segment.text}
           </mark>
         ) : (
@@ -247,13 +376,22 @@ function HighlightedText({ text, keywords }: { text: string; keywords: Set<strin
 /**
  * Skill tag with optional highlighting
  */
-function SkillTag({ text, keywords }: { text: string; keywords: Set<string> }) {
-  const isMatch = keywords.has(text.toLowerCase());
+function SkillTag({ text, keywords }: { text: string; keywords: KeywordList }) {
+  const forced = useContext(ForcedKeywords);
+  const matches = useMemo(
+    () => segmentTextByKeywords(text, keywords).filter((segment) => segment.isMatch),
+    [text, keywords]
+  );
+  const isForced = matches.some((segment) => forced.has(segment.text.toLowerCase()));
 
   return (
     <span
       className={`inline-block px-2 py-1 text-xs ${
-        isMatch ? 'bg-highlight text-ink font-medium' : 'bg-canvas text-ink-soft'
+        isForced
+          ? 'bg-primary text-white font-medium'
+          : matches.length > 0
+            ? 'bg-highlight text-ink font-medium'
+            : 'bg-canvas text-ink-soft'
       }`}
     >
       {text}

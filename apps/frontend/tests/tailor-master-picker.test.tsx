@@ -169,7 +169,11 @@ describe('tailor page master picker', () => {
     expect(api.preview).toHaveBeenCalledWith(
       'm1',
       'job',
-      expect.objectContaining({ pageFit: { template: 'modern', lang: 'es' }, maxPages: 2 })
+      expect.objectContaining({
+        pageFit: { template: 'modern', lang: 'es' },
+        maxPages: 2,
+        progressId: expect.any(String),
+      })
     );
   });
 
@@ -182,7 +186,11 @@ describe('tailor page master picker', () => {
     expect(api.preview).toHaveBeenCalledWith(
       'm1',
       'job',
-      expect.objectContaining({ pageFit: { template: 'swiss-single', lang: 'es' }, maxPages: 2 })
+      expect.objectContaining({
+        pageFit: { template: 'swiss-single', lang: 'es' },
+        maxPages: 2,
+        progressId: expect.any(String),
+      })
     );
   });
 
@@ -201,6 +209,7 @@ describe('tailor page master picker', () => {
         tailorLengthSettings: { ...DEFAULT_LENGTH, target_pages: 1, bullets_per_job_max: 4 },
         maxPages: 1,
         maxBulletsPerEntry: 4,
+        progressId: expect.any(String),
       })
     );
     // Confirm persists the same settings onto the tailored resume.
