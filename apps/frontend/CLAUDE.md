@@ -36,6 +36,7 @@ components/
   ui/                # primitives: button (+ buttonClass), input, textarea, label,
                      #   dialog, confirm-dialog, link-dialog, dropdown, card,
                      #   retro-tabs, toggle-switch, segmented-control, alert,
+                     #   toaster (+ lazy-toaster: sonner toasts, Swiss-styled),
                      #   brand-icon (monochrome brand marks), status-indicator,
                      #   panel-header, empty-state, page-frame, page-header,
                      #   rich-text-editor (Tiptap), rich-text-toolbar
@@ -49,7 +50,7 @@ components/
   resume/            # resume render templates (single/two-column, modern) + styles/*.module.css
   preview/           # paginated A4/Letter preview (use-pagination.ts)
   home/              # hero, swiss-grid
-  settings/          # api-key-menu
+  settings/          # chatgpt-connection, community, subscription-risk-dialog
   effects/           # background-effect (client wrapper, renders nothing when off),
                      #   dither-field (the canvas pixel-beams background)
   common/            # error-boundary, resume_previewer_context, motion-provider,
@@ -156,7 +157,7 @@ Conventions:
 - **Spacing:** 4px scale: `1, 2, 3, 4, 6, 8, 12, 16`. No `5, 7, 9, 10, 11, 14`, no half-steps outside `components/ui/**`.
 - **Selection is ink, blue is action:** a selected segment, tab or switch is `bg-ink text-white`.
 - **Clickable tile highlight (owner decision, round 2):** a dashboard tile highlights on hover and keyboard focus with a full `bg-primary` fill and white text, and **no ink outline**. Keyboard focus keeps the fill and adds a 2px inset white ring (`focus-visible:ring-2 ring-inset ring-white`). It replaces the earlier white-lift tile treatment.
-- **Use the primitives** in `components/ui/**` and don't restyle them at call sites. A `<Link>` that looks like a button takes `buttonClass({ variant, size })`, never a `<Button>` inside a `<Link>`. Pages use `PageFrame` (`width`: `narrow` = `max-w-4xl` for single-column form pages, `default` = `max-w-[86rem]`, `wide` = `max-w-[104rem]`) + `PageHeader` (builder and tracker use a compact single-row header on purpose); alerts are `Alert`; persistent status is `StatusIndicator` (`SpinnerGap` only for work in flight); panels open with `PanelHeader`; empty lists use `EmptyState`. Dates go through `formatDate(value, locale)`.
+- **Use the primitives** in `components/ui/**` and don't restyle them at call sites. A `<Link>` that looks like a button takes `buttonClass({ variant, size })`, never a `<Button>` inside a `<Link>`. Pages use `PageFrame` (`width`: `narrow` = `max-w-4xl` for single-column form pages, `default` = `max-w-[86rem]`, `wide` = `max-w-[104rem]`) + `PageHeader` (builder and tracker use a compact single-row header on purpose); alerts are `Alert`; an outcome the user doesn't act on ("Resume downloaded") is a toast: `toast.success(…)` imported from `components/ui/toaster`, never from `sonner`, so toasts have one home (the mounted `Toaster` styles every toast in the shared sonner instance; a second `<Toaster />` from `sonner` would add another stack in sonner's default look). Choices and retryable errors stay `ConfirmDialog`; persistent status is `StatusIndicator` (`SpinnerGap` only for work in flight); panels open with `PanelHeader`; empty lists use `EmptyState`. Dates go through `formatDate(value, locale)`.
 - **Focus:** controls `focus-visible:ring-2 ring-primary ring-offset-2 ring-offset-canvas`; fields `focus-visible:border-primary ring-1 ring-primary`. Never a bare `focus:`.
 - **Legacy names:** don't use the shadcn-era `bg-background`, `steel-grey`, `paper-tint`, `muted-foreground`, `secondary`, `muted`; the guard's `legacy-token` rule flags them (renames are in the pack's anti-patterns).
 
@@ -178,7 +179,8 @@ npm run build     # next build  (runs tsc — i18n shape drift fails HERE)
 npm run start
 npm run lint      # oxlint + oxfmt --check (JS/TS files)
 npm run typecheck # tsc --noEmit
-npm run format    # oxfmt (writes all supported files)
+npx oxfmt <files> # format only the files you changed
+npm run format    # oxfmt on EVERY supported file, incl. JSON and Markdown — don't use it for a change
 npm run test      # vitest run (includes the Swiss guard and contrast tests)
 npm run guard     # Swiss drift report; `npm run guard -- <path>` to filter
 npm run guard:update  # lower the guard allowlist (refuses increases)
@@ -192,7 +194,7 @@ Backend must run separately on :8000 (see root CLAUDE.md). Frontend proxies `/ap
 ## Non-Negotiable Frontend Rules
 
 1. All UI MUST follow Swiss International Style (links above). `rounded-none`, 1px ink borders, hard shadows by role, semantic tokens, shared primitives, and a clean `npm run guard -- <path>` on what you touched.
-2. Run `npm run lint` and `npm run format` before committing frontend changes.
+2. Run `npm run lint` before committing frontend changes, and format only the files you changed with `npx oxfmt <files>`. Never run `npm run format` for a change: bare `oxfmt` rewrites every supported file (JSON and Markdown too, which `lint` doesn't even check), so files you never touched end up in your diff.
 3. Any `en.json` key change MUST be mirrored across all 7 locale files (see i18n) or the build breaks.
 4. **Textarea Enter-key pattern** — confirmed in code (e.g. `app/(default)/tailor/page.tsx`): when a textarea sits inside a dialog/form that submits on Enter, stop propagation:
    ```tsx
@@ -208,6 +210,8 @@ Backend must run separately on :8000 (see root CLAUDE.md). Frontend proxies `/ap
 
 ## Key Gotchas
 
+- **Resume templates repeat their markup on purpose:** each template in `components/resume/` carries its own full section rendering, so blocks of it look duplicated across templates. That is by design (owner decision). Don't extract shared components or "deduplicate" them, even when a code-quality tool flags it.
+- **In a resume template, space a flex column's items with `gap`, never margins:** Chromium mis-paginates a flex column whose items have margins. When an item's bottom margin crosses the page end, the PDF moves the whole section to the next page and leaves a blank gap. So `.resume-items` (`_base.module.css`), deedy's `.entries`, and the two-column templates' `.mainColumn`/`.sidebarColumn` zero their children's margins and widen the gap to match. Test: `apps/backend/tests/integration/test_pdf_page_breaks.py`.
 - **Icons are Phosphor:** import from `@phosphor-icons/react` (`@phosphor-icons/react/dist/ssr` in server components such as `page-header`) at the default `regular` weight; `optimizePackageImports` in `next.config.ts` tree-shakes it, tiptap and dnd-kit, so there is no deep-path import. The guard's `lucide-import` rule flags `lucide-react` everywhere except `components/resume/**`: the printed templates still use `lucide-react` (and keep it in the bundle). Brand marks (AI providers, LinkedIn, GitHub) are `<BrandIcon name="…" />` from `components/ui/brand-icon.tsx`, never Phosphor's logo glyphs.
 - **240s timeout** on AI calls (`apiFetch` default) — matches backend; don't shorten for improve/regenerate flows.
 - **`print/*` pages are server components** that read template settings from `searchParams` and call the backend via internal origin — keep them server-side.

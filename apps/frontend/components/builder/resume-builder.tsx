@@ -21,6 +21,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmDialog, type ConfirmDialogProps } from '@/components/ui/confirm-dialog';
 import { FeedbackModal } from '@/components/feedback/feedback-modal';
+import { toast } from '@/components/ui/toaster';
 import {
   DownloadSimple,
   FloppyDisk,
@@ -54,6 +55,7 @@ import { fetchFeatureConfig } from '@/lib/api/config';
 import { JDComparisonView } from './jd-comparison-view';
 import { AtsCheckView } from './ats-check-view';
 import { describeAtsCheck } from '@/lib/utils/ats-check-messages';
+import { WritingPanel } from './writing-panel';
 import { AtsScorePanel } from './ats-score-panel';
 import { RegenerateWizard } from './regenerate-wizard';
 import { TailorSettingsPanel } from '@/components/tailor/tailor-settings-panel';
@@ -90,7 +92,14 @@ import {
   type AttachmentDraftEnvelope,
 } from '@/lib/utils/attachment-draft-storage';
 
-type TabId = 'resume' | 'cover-letter' | 'outreach' | 'interview-prep' | 'jd-match' | 'ats-check';
+type TabId =
+  | 'resume'
+  | 'cover-letter'
+  | 'outreach'
+  | 'interview-prep'
+  | 'jd-match'
+  | 'ats-check'
+  | 'writing';
 type JobContextStatus = 'idle' | 'loading' | 'available' | 'missing';
 
 const TAB_IDS: TabId[] = [
@@ -100,6 +109,7 @@ const TAB_IDS: TabId[] = [
   'interview-prep',
   'jd-match',
   'ats-check',
+  'writing',
 ];
 const RESUME_AUTOSAVE_DEBOUNCE_MS = 2500;
 const FORMATTING_SAVE_DEBOUNCE_MS = 600;
@@ -384,6 +394,10 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
 
   // JD comparison state
   const [jobDescription, setJobDescription] = useState<string | null>(null);
+  // The job's saved keywords (null when it has none) and company, for JD Match.
+  const [jobKeywords, setJobKeywords] = useState<string[] | null>(null);
+  const [jobCompany, setJobCompany] = useState<string | null>(null);
+  const [jobForcedKeywords, setJobForcedKeywords] = useState<string[]>([]);
   const [jobContextStatus, setJobContextStatus] = useState<JobContextStatus>('idle');
 
   // AI Regenerate wizard
@@ -666,7 +680,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       setLoadingState('loaded');
     };
 
-    loadResumeData();
+    void loadResumeData();
 
     return () => {
       cancelled = true;
@@ -700,6 +714,9 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
           const data = await fetchJobDescription(resumeId);
           if (!cancelled) {
             setJobDescription(data.content);
+            setJobKeywords(data.keywords);
+            setJobCompany(data.company);
+            setJobForcedKeywords(data.forced_keywords ?? []);
             setJobContextStatus('available');
             setTailorJobId(data.job_id);
           }
@@ -719,7 +736,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       }
     };
 
-    loadJobDescription();
+    void loadJobDescription();
     return () => {
       cancelled = true;
     };
@@ -1382,6 +1399,18 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
   };
 
   useAgentRefresh(agentMode && loadingState === 'loaded', () => checkForAgentChanges());
+  // The agent can add keywords to this resume's job (set_job_keywords) while the page is open.
+  useAgentRefresh(
+    agentMode && jobContextStatus === 'available' && jobKeywords === null,
+    async () => {
+      if (!resumeId) return;
+      const data = await fetchJobDescription(resumeId);
+      if (data.keywords) {
+        setJobKeywords(data.keywords);
+        setJobCompany(data.company);
+      }
+    }
+  );
 
   const handleKeepMyEdits = () => {
     if (!agentUpdate) return;
@@ -1435,14 +1464,15 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       const userName = resumeData.personalInfo?.name?.trim() || null;
       const filename = buildResumeFilename(userName, company, resumeId, 'resume');
       downloadBlobAsFile(blob, filename);
-      showNotification(t('builder.alerts.downloadSuccess'), 'success');
+      toast.success(t('builder.alerts.downloadSuccess'));
       if (atsFailures.length > 0) {
-        showNotification(
-          `${t('builder.leftPanel.atsCheck')}: ${atsFailures
-            .map((check) => describeAtsCheck(check, t))
-            .join(' ')}`,
-          'warning'
-        );
+        // An ATS reads nothing / only garbage on a high-severity failure.
+        const notify = atsFailures.some((check) => check.severity === 'high')
+          ? toast.error
+          : toast.warning;
+        notify(t('builder.leftPanel.atsCheck'), {
+          description: atsFailures.map((check) => describeAtsCheck(check, t)).join(' '),
+        });
       }
     } catch (error) {
       console.error('Failed to download resume:', error);
@@ -1693,7 +1723,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       setShowRegenerateDialog('cover-letter');
       return;
     }
-    doGenerateCoverLetter();
+    void doGenerateCoverLetter();
   };
 
   const doGenerateOutreach = async () => {
@@ -1742,7 +1772,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       setShowRegenerateDialog('outreach');
       return;
     }
-    doGenerateOutreach();
+    void doGenerateOutreach();
   };
 
   const canGenerateInterviewPrep =
@@ -1795,7 +1825,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
       setShowRegenerateDialog('interview-prep');
       return;
     }
-    doGenerateInterviewPrep();
+    void doGenerateInterviewPrep();
   };
 
   const regenerateDialogContentTitle =
@@ -1814,11 +1844,11 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
 
   const handleConfirmRegenerate = () => {
     if (showRegenerateDialog === 'cover-letter') {
-      doGenerateCoverLetter();
+      void doGenerateCoverLetter();
     } else if (showRegenerateDialog === 'outreach') {
-      doGenerateOutreach();
+      void doGenerateOutreach();
     } else if (showRegenerateDialog === 'interview-prep') {
-      doGenerateInterviewPrep();
+      void doGenerateInterviewPrep();
     }
   };
 
@@ -2036,7 +2066,9 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
                           ? t('builder.leftPanel.interviewPrep')
                           : activeTab === 'jd-match'
                             ? t('builder.leftPanel.jdMatchAnalysis')
-                            : t('builder.leftPanel.atsCheck')
+                            : activeTab === 'writing'
+                              ? t('builder.leftPanel.writing')
+                              : t('builder.leftPanel.atsCheck')
                 }
               />
 
@@ -2139,6 +2171,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
                       key={resumeId}
                       resumeId={resumeId}
                       hasUnsavedChanges={hasUnsavedChanges}
+                      hasJobKeywords={jobKeywords !== null}
                       template={templateSettings.template}
                     />
                   )}
@@ -2174,6 +2207,14 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
                         );
                       })()}
                     </p>
+                    {jobForcedKeywords.length > 0 && (
+                      <p className="mt-2 text-sm text-ink-soft leading-relaxed">
+                        <mark className="bg-primary px-1 text-white">
+                          {t('builder.jdMatch.forcedColor')}
+                        </mark>{' '}
+                        {t('builder.jdMatch.forcedLegend')}
+                      </p>
+                    )}
                   </div>
 
                   <div className="border-2 border-ink bg-white p-4">
@@ -2187,6 +2228,19 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
                     </ul>
                   </div>
                 </div>
+              )}
+
+              {/* Writing: score, Improve writing and its review */}
+              {activeTab === 'writing' && (
+                <WritingPanel
+                  resumeData={resumeData}
+                  onApply={(data) => {
+                    handleUpdate(data);
+                    setResumeFormKey((key) => key + 1);
+                  }}
+                  agentMode={agentMode}
+                  onAgentPrompt={() => setAgentTask('improveWriting')}
+                />
               )}
 
               {/* ATS Check Info Panel */}
@@ -2262,6 +2316,7 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
                     label: t('builder.previewTabs.atsCheck'),
                     disabled: !resumeId,
                   },
+                  { id: 'writing', label: t('builder.previewTabs.writing') },
                 ]}
                 activeTab={activeTab}
                 onTabChange={(id) => setActiveTab(id as TabId)}
@@ -2275,8 +2330,8 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
               aria-labelledby={`builder-tab-${activeTab}`}
               className="flex-1 overflow-y-auto"
             >
-              {/* Resume Preview */}
-              {activeTab === 'resume' && (
+              {/* Resume Preview (the Writing tab shows the resume it edits) */}
+              {(activeTab === 'resume' || activeTab === 'writing') && (
                 <PaginatedPreview
                   resumeData={localizedResumeDataForPreview}
                   settings={templateSettings}
@@ -2325,7 +2380,13 @@ const ResumeBuilderContent = ({ agentMode = false }: ResumeBuilderProps) => {
 
               {/* JD Match Comparison */}
               {activeTab === 'jd-match' && jobDescription && (
-                <JDComparisonView jobDescription={jobDescription} resumeData={resumeData} />
+                <JDComparisonView
+                  jobDescription={jobDescription}
+                  resumeData={resumeData}
+                  jobKeywords={jobKeywords}
+                  company={jobCompany}
+                  forcedKeywords={jobForcedKeywords}
+                />
               )}
 
               {/* ATS Parse Check */}

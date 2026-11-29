@@ -1,6 +1,6 @@
 # Resume Matcher Setup Guide
 
-[**English**](SETUP.md) | [Español](SETUP.es.md) | [简体中文](SETUP.zh-CN.md) | [日本語](SETUP.ja.md)
+[**English**](SETUP.md) | [Español](SETUP.es.md) | [简体中文](SETUP.zh-CN.md) | [日本語](SETUP.ja.md) | [Português (BR)](SETUP.pt-BR.md)
 
 Welcome! This guide will walk you through setting up Resume Matcher on your local machine. Whether you're a developer looking to contribute or someone who wants to run the application locally, this guide has you covered.
 
@@ -37,8 +37,8 @@ Before you begin, make sure you have the following installed on your system:
 
 | Tool | Minimum Version | How to Check | Installation |
 |------|-----------------|--------------|--------------|
-| **Python** | 3.13+ | `python --version` | [python.org](https://python.org) |
-| **Node.js** | 24+ | `node --version` | [nodejs.org](https://nodejs.org) |
+| **Python** | 3.14+ | `python --version` | [python.org](https://python.org) |
+| **Node.js** | 26.13.1 (pinned in `.nvmrc`; `nvm use`) | `node --version` | [nodejs.org](https://nodejs.org) |
 | **npm** | 10+ | `npm --version` | Comes with Node.js |
 | **uv** | Latest | `uv --version` | [astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/) |
 | **Git** | Any | `git --version` | [git-scm.com](https://git-scm.com) |
@@ -97,7 +97,7 @@ Install the tools from [Prerequisites](#prerequisites) with `winget` (built into
 
 ```powershell
 winget install --id Git.Git -e
-winget install --id Python.Python.3.13 -e
+winget install --id Python.Python.3.14 -e
 winget install --id OpenJS.NodeJS.LTS -e
 winget install --id astral-sh.uv -e
 ```
@@ -140,7 +140,7 @@ npm run dev
 
 Open **<http://localhost:3000>** in your browser.
 
-> **PDF export:** Resume Matcher renders PDFs with headless Chromium. If Playwright's browser is not installed, the backend falls back to an installed Microsoft Edge or Google Chrome (Edge ships with Windows 11). You can also install Playwright's Chromium from `apps\backend` with `uv run playwright install chromium`.
+> **PDF export:** Resume Matcher renders PDFs with headless Chromium. It prefers an installed Google Chrome, with Chrome's sandbox on, because Chrome keeps itself up to date. Without Chrome it uses Playwright's Chromium (install it from `apps\backend` with `uv run playwright install chromium`), then an installed Microsoft Edge (Edge ships with Windows 11).
 
 > **Prefer Docker?** Install [Docker Desktop for Windows](https://docs.docker.com/desktop/setup/install/windows-install/) and follow [Docker Deployment](#docker-deployment). To set variables like `PORT` in PowerShell, use `$env:PORT="4000"; docker compose up -d`. For the [optional PostgreSQL setup](#optional-postgresql), run `$env:POSTGRES_PASSWORD=[guid]::NewGuid().ToString('N'); docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d`; outside Docker, set `DATABASE_URL` in `apps\backend\.env`.
 
@@ -577,23 +577,21 @@ For quick iteration, use Compose watch (Docker Compose 2.22 or newer):
 docker compose watch
 ```
 
-Edits under `apps/backend/app` are synced into the running container, which restarts without an image rebuild. Changes to `apps/frontend`, `apps/backend/pyproject.toml`, the `Dockerfile` or `docker/` rebuild the image. Python dependencies and Chromium are cached in their own layers, so a rebuild after a code change does not download them again.
+Edits under `apps/backend/app` are synced into the running container, which restarts without an image rebuild. Changes to `apps/frontend`, `apps/backend/pyproject.toml`, `apps/backend/requirements-lock.txt`, the `Dockerfile` or `docker/` rebuild the image. Python dependencies and Chromium are cached in their own layers, so a rebuild after a code change does not download them again.
 
-If a build step downloads slowly, point it at a mirror. All four build args are empty by default (no change):
+If a build step downloads slowly, point it at a mirror. All three build args are empty by default (no change):
 
-- `DEBIAN_MIRROR`: if `apt-get` is slow, build with `DEBIAN_MIRROR=https://mirrors.edge.kernel.org/debian` (or your local mirror; give its `/debian` URL). Security updates stay on `deb.debian.org` unless you also set `DEBIAN_SECURITY_MIRROR` (a `/debian-security` URL; most mirrors don't carry it).
+- `DEBIAN_MIRROR`: if `apt-get` is slow, build with `DEBIAN_MIRROR=https://mirrors.edge.kernel.org/debian` (or your local mirror; give its `/debian` URL). Security updates stay on `deb.debian.org` unless you also set `DEBIAN_SECURITY_MIRROR` (a `/debian-security` URL; most mirrors don't carry it). PDF export uses Debian's Chromium package, which comes from those security updates, so a security mirror must be current.
 - `PIP_INDEX_URL`: if Python package downloads are slow, set it to a PyPI mirror's `/simple` URL (for example `https://pypi.mirrors.ustc.edu.cn/simple`).
-- `PLAYWRIGHT_DOWNLOAD_HOST`: if the Chromium download is slow (Playwright's default CDN can be throttled in some regions), set it to your mirror's URL.
 
 ```bash
 docker build \
   --build-arg DEBIAN_MIRROR=https://mirrors.edge.kernel.org/debian \
   --build-arg PIP_INDEX_URL=https://pypi.mirrors.ustc.edu.cn/simple \
-  --build-arg PLAYWRIGHT_DOWNLOAD_HOST=https://your-mirror.example.com \
   -t resume-matcher .
 ```
 
-`docker compose build` and `scripts/docker-smoke.sh` pick all four up from environment variables of the same names, e.g. `DEBIAN_MIRROR=https://mirrors.edge.kernel.org/debian ./scripts/docker-smoke.sh`.
+`docker compose build` and `scripts/docker-smoke.sh` pick all three up from environment variables of the same names, e.g. `DEBIAN_MIRROR=https://mirrors.edge.kernel.org/debian ./scripts/docker-smoke.sh`.
 
 ### Important Notes
 
@@ -743,8 +741,9 @@ npm run start
 # Run linter
 npm run lint
 
-# Format code with Oxfmt
-npm run format
+# Format only the files you changed (Oxfmt). Don't run `npm run format`:
+# it reformats every file in the project, not just yours.
+npx oxfmt path/to/changed-file.tsx
 
 # Run on a different port
 npm run dev -- -p 3001
