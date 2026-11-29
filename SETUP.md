@@ -628,6 +628,8 @@ Once the container is running, open your browser:
 
 ## Use Resume Matcher with a coding agent
 
+> **This fork does not support agent mode** (the **Coding agent** provider in Settings). The fork's features (resume feedback, tailoring length, Re-tailor) still call the app's AI model and fail in agent mode. Keep an API provider selected in Settings and use your agent through the `resume-matcher` command or the MCP server below; both work in that mode, since the agent writes the content and the tools make no AI calls.
+
 Already use Claude Code, Codex, Cursor, GitHub Copilot or Antigravity? Your agent can do all of Resume Matcher's AI work, so you need **no API key**. The agent reads your resume and job descriptions and writes the tailored versions. Resume Matcher stores them, checks that nothing was invented, scores them and renders the PDFs. You review and edit everything in the web app.
 
 1. Clone this repository and open your agent in its folder.
@@ -636,7 +638,7 @@ Already use Claude Code, Codex, Cursor, GitHub Copilot or Antigravity? Your agen
 The repository's [`AGENTS.md`](AGENTS.md) (read by Codex, Cursor, Copilot and Antigravity, and by Claude Code through `CLAUDE.md`) sends the agent to the [`resume-matcher` skill](.claude/skills/resume-matcher/SKILL.md). In Claude Code it is also the `/resume-matcher` command. The agent then:
 
 - **Sets up the app**: locally with uv and npm, or with Docker (`docker compose up -d --build`), as you prefer.
-- **Turns on agent mode** once you agree. You can also choose **Coding agent** under Settings > LLM configuration. In agent mode the app makes no AI calls of its own: buttons such as Generate Cover Letter show a prompt to paste into your agent.
+- **Leaves your AI provider as it is.** (Upstream switches on agent mode here; this fork doesn't support it.)
 - **Creates your master resume** from your PDF or DOCX, or by asking you questions.
 - **Tailors one resume per job description**. Paste a job description in the chat, or save several as `.md` or `.txt` files in [`jobs/`](jobs/README.md) and ask it to tailor your resume for every job there.
 - **Hands off to the web app**: each tailored resume appears on the dashboard at <http://localhost:3000>, where you edit it and download the PDF. Open pages pick up the agent's saves on their own. If you have unsaved edits to the same part, the editor pauses autosave and asks which version to keep.
