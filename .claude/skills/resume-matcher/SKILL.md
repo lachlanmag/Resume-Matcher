@@ -41,7 +41,7 @@ Check whether the app is already running:
 curl -s http://localhost:3000/api/v1/health
 ```
 
-`{"status":"healthy"}` means it is up: go to **Agent mode** below. Otherwise ask the user which install they want (if their request already says, that is the answer), and recommend local when `uv` and Node are installed:
+`{"status":"healthy"}` means it is up: read **Agent mode** below, then go on. Otherwise ask the user which install they want (if their request already says, that is the answer), and recommend local when `uv` and Node are installed:
 
 - **Local** needs Python 3.13+, [uv](https://docs.astral.sh/uv/) and Node.js 24+ (`uv --version`, `node --version`). Install once, then start the backend, wait for it, and start the frontend. Both are long-running: start them in the background so they keep running after you finish (never in the foreground, which blocks you).
 
@@ -57,7 +57,7 @@ curl -s http://localhost:3000/api/v1/health
   for i in $(seq 60); do curl -sf http://localhost:3000/api/v1/health > /dev/null && break; sleep 2; done
   ```
 
-  If a health check still fails after two minutes, read the log in `jobs/.work/`. On Windows use PowerShell: `Copy-Item .env.example .env` instead of `cp`, and start each server with `Start-Process` (or ask the user to run each in its own PowerShell window). Until agent mode is on, the backend log shows an LLM health-check error from the placeholder key in `.env`; it is harmless.
+  If a health check still fails after two minutes, read the log in `jobs/.work/`. On Windows use PowerShell: `Copy-Item .env.example .env` instead of `cp`, and start each server with `Start-Process` (or ask the user to run each in its own PowerShell window). Until the user sets an AI provider in Settings, the backend log shows an LLM health-check error from the placeholder key in `.env`; your tools still work.
 
 - **Docker** needs Docker Desktop or Docker Engine. From the repository root, run `docker compose up -d --build`. Building from this checkout includes the command-line tool, which older published images lack. The app is on <http://localhost:3000>.
 
@@ -69,14 +69,7 @@ Wait until the health check answers before going on. More detail and troubleshoo
 curl -s http://localhost:3000/api/v1/status
 ```
 
-If `agent_mode` is `false`, ask the user before switching it on (a request that already asks for agent mode, or for no API key, counts as yes). It makes the app stop calling an AI model and show prompts for you instead. Saved API keys are kept, and the user can switch back in Settings at any time.
-
-```bash
-curl -s -X PUT http://localhost:3000/api/v1/config/llm-api-key \
-  -H 'Content-Type: application/json' -d '{"provider":"agent"}'
-```
-
-On Windows: `Invoke-RestMethod -Method Put -Uri http://localhost:3000/api/v1/config/llm-api-key -ContentType 'application/json' -Body '{"provider":"agent"}'`. The user can also pick **Coding agent** under Settings > LLM configuration.
+**This fork does not support agent mode: never switch it on.** Leave the user's AI provider as it is; every tool here works with an API provider selected, since you write the content and the tools make no AI calls. If `agent_mode` is `true`, tell the user the fork's feedback, tailoring-length and Re-tailor buttons fail in that mode and suggest switching back to an API provider in Settings.
 
 ## 2. Master resume (once)
 
@@ -151,12 +144,12 @@ When done, give the user a short table: role and company, ATS score (`score.over
 - The dashboard lists every resume: <http://localhost:3000/dashboard>. Open pages update on their own within a few seconds of each save, so there is no need to reload.
 - In the editor they can change any text, section order, template and formatting. Changes save automatically, and **Download** exports the PDF.
 - The application tracker is at <http://localhost:3000/tracker>.
-- The app's AI buttons show a prompt to paste back to you.
+- The app's own AI buttons (feedback, Apply length, Re-tailor, cover letter) use the AI provider set in Settings.
 - If they are editing a resume while you save it, the editor asks them whether to keep their edits or take yours. Prefer to work on resumes they are not editing.
 
 ## Other requests
 
-The app's AI buttons hand these prompts to you:
+Requests the user may ask you for:
 
 | Request | Tools |
 |---|---|
@@ -164,7 +157,7 @@ The app's AI buttons hand these prompts to you:
 | Outreach message | Same, 70 to 100 words, opening with something specific from the job, then `set_outreach_message` |
 | Enhance a resume | Ask the user about missing results, numbers and tools; then `get_resume`, edit, `update_resume`. Add only what they told you |
 | Rewrite parts | Show the user the changes first, then `update_resume` |
-| Interview prep | Answer in the chat from `get_resume` and `get_resume_job`; the app does not store it in agent mode |
+| Interview prep | Answer in the chat from `get_resume` and `get_resume_job`; not stored by these tools |
 | Hiring feedback | `get_resume_feedback resume_id=<id>`: follow its `instructions` (the user's feedback prompt) with the resume and its job, then `set_resume_feedback` with `report_markdown` (every heading in `report_headings`) and `questions` for the user. They answer in the app |
 | Apply feedback answers | `get_resume_feedback` for the report and `feedback.answers`, `get_resume`, revise by `apply_rules` (new facts only from the answers), show the user the changes, then `apply_resume_feedback resume_id=<id> resume_data:=@…` |
 | Fit to the length settings | `get_resume` (the tailored resume), `get_resume_job` (its job and `source_resume_id`), `get_resume` on the source: pick each job's most relevant bullets from the source within the length, then `update_resume` and `verify_resume` |
@@ -175,6 +168,6 @@ The app's AI buttons hand these prompts to you:
 ## Boundaries
 
 - No tool deletes anything. `update_resume`, `set_*`, `apply_resume_feedback`, `set_job_keywords`, `update_application` and a save with `replace_resume_id` overwrite what they target: read it first.
-- Change the app's settings only to switch on agent mode, and only after the user agrees.
+- Never change the app's settings. Agent mode in particular is not supported in this fork.
 - The user's resume, job descriptions and exports stay out of git: `jobs/` and `apps/backend/data/` are gitignored. Never commit them.
 - Prefer MCP? The same tools run as an MCP server (`resume-matcher-mcp`); see [SETUP.md](../../../SETUP.md#use-resume-matcher-from-claude-code-or-claude-desktop-mcp).
